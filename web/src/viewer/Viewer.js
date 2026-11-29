@@ -79,6 +79,9 @@ export class Viewer {
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.12
+    // Wheel, dolly and key handlers call update() themselves, so the tick's
+    // update() sees no motion; 'change' catches every camera move.
+    this.controls.addEventListener('change', () => { this._dirty = true })
     // three.js defaults to middle=dolly, right=pan; VTK (so ParaView, so the
     // Trame app) is middle=pan, right=dolly. Match what people already use.
     this.controls.mouseButtons = {
@@ -208,9 +211,8 @@ export class Viewer {
       const period = this.shared.uCometPeriod.value
       this.shared.uCometPhase.value = (this.shared.uCometPhase.value + dt * this.comets.speed) % period
     }
-    // update() reports motion, damping included.
-    const moved = this.controls.update()
-    if (!(moved || this.comets.on || this._dirty)) return
+    this.controls.update()
+    if (!(this.comets.on || this._dirty)) return
     this._dirty = false
     this._draw()
     // fps is the drawing rate: idle ticks count neither frames nor time.
