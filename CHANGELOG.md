@@ -1,3 +1,9 @@
+## [1.0.0-beta.26](https://github.com/equa/equa-cfd-viewer/compare/v1.0.0-beta.25...v1.0.0-beta.26) (2026-11-30)
+
+### Bug Fixes
+
+* **viz:** redraw on every camera change so zoom renders ([1bb3fcb](https://github.com/equa/equa-cfd-viewer/commit/1bb3fcb5c721da59cfbd6b210d6ddb2ee08fa7ad))
+
 ## [1.0.0-beta.25](https://github.com/equa/equa-cfd-viewer/compare/v1.0.0-beta.24...v1.0.0-beta.25) (2026-11-25)
 
 ### Performance Improvements
