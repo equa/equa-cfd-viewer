@@ -24,6 +24,8 @@ permissions:
   # tested_before reads the pull request's check runs.
   checks: read
 
+# Each Linux job sets CMAKE_BUILD_PARALLEL_LEVEL itself: the cap is for the
+# Linux runner host's memory, not Windows (self-hosted-ci-runners D14).
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -41,12 +43,14 @@ jobs:
   checks:
     name: Checks
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON_LINUX || '"ubuntu-latest"') }}
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{ vars.CI_BUILD_PARALLEL_LINUX }}
     timeout-minutes: 10
     outputs:
       has_release: ${{ steps.version.outputs.has_release }}
       semver: ${{ steps.version.outputs.semver }}
     container:
-      image: ghcr.io/equa/equa-base-ci:v1.0.0-beta.11
+      image: ghcr.io/equa/equa-base-ci:v1.0.0-beta.17
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GHCR_TOKEN }}
@@ -64,7 +68,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v8.3.2
+        uses: astral-sh/setup-uv@v10.4.0
 
       - name: Install Node dependencies
         run: npm ci
@@ -131,6 +135,8 @@ jobs:
     needs: checks
     if: needs.checks.outputs.has_release == 'true'
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON_LINUX || '"ubuntu-latest"') }}
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{ vars.CI_BUILD_PARALLEL_LINUX }}
     timeout-minutes: 15
     permissions:
       contents: read
@@ -142,7 +148,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       # GITHUB_TOKEN, not GHCR_TOKEN: this job declares packages: write and the
       # package belongs to the same org, so the job's own token is scoped
@@ -333,6 +339,8 @@ jobs:
     needs: [checks, image, windows]
     if: needs.checks.outputs.has_release == 'true'
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON_LINUX || '"ubuntu-latest"') }}
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{ vars.CI_BUILD_PARALLEL_LINUX }}
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -362,7 +370,7 @@ jobs:
       # This job runs on the plain runner (no CI image), whose Node may be older
       # than semantic-release needs.
       - name: Install Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 

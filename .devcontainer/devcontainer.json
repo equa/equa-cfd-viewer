@@ -1,6 +1,6 @@
 {
   "name": "equa-cfd-viewer",
-  "image": "ghcr.io/equa/equa-base-dev:v1.0.0-beta.11",
+  "image": "ghcr.io/equa/equa-base-dev:v1.0.0-beta.17",
   "remoteUser": "vscode",
   "containerUser": "vscode",
   "mounts": [
