@@ -10,6 +10,7 @@ readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
+<<<<<<< before updating
     # The stock wheels carry their own EGL/OSMesa render windows and dlopen
     # them; the server never renders, so it needs no GL library (CLAUDE.md,
     # "VTK packaging").
@@ -19,6 +20,17 @@ dependencies = [
     # Colour-map tables (foamviz/colors.py). VTK depends on it too, so it is in
     # every deployment either way (openspec standalone-viewer, design D10).
     "matplotlib>=3.8",
+=======
+    # The fleet's HTTP front. FastAPI for the surface, uvicorn for the server:
+    # on Kubernetes a container runs one process and scale comes from replicas,
+    # so a multi-worker process manager buys nothing here.
+    "fastapi>=0.115,<1",
+    # fastapi 0.165.1 fails every request with opentelemetry-api 1.46.0 (moved
+    # ProxyLoggerProvider, keyword-only get_logger). Here, not a uv constraint:
+    # the image runs `pip install .`. Lift once fastapi supports 1.46.
+    "opentelemetry-api<1.46",
+    "uvicorn[standard]>=0.30,<1",
+>>>>>>> after updating
 ]
 
 [project.scripts]
@@ -63,6 +75,11 @@ testpaths = ["tests"]
 markers = [
     "browser: the Chromium suite (tests/check_client.py); doit test_ui runs it, test_py does not",
 ]
+
+# ruff 0.17 widened its default rule set; pin the pre-0.17 default so a ruff
+# bump does not change what lint checks.
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
 
 [tool.uv.sources]
 equa-ci = { index = "equa-dev" }
