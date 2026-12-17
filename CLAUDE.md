@@ -44,6 +44,9 @@ host, so no absolute path is given):
   tasks; `uv run doit ci` runs the local CI suite.
 - The `equa-ci` package is installed from the Azure DevOps `equa-dev` feed via
   `[tool.uv.sources]` in `pyproject.toml`.
+- A private repository reads `GHCR_TOKEN` and `AZURE_DEVOPS_TOKEN` from the
+  organization secrets; it holds no copy and needs no per-repository sync.
+  A repository secret of the same name would shadow the organization value.
 - This repository is scaffolded from the Copier template in `equa-ci/template/`
   (answers in `.copier-answers.yml`). Never hand-edit a templated file to
   diverge; change the answer or the template.
