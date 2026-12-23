@@ -1,16 +1,18 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v1.0.0-beta.252
+_commit: v1.0.0-beta.366
 _src_path: https://github.com/equa/equa-ci.git
 dev_branch: ''
 engine_image: false
 follow_packages: []
 has_binary_deps: false
 has_integration_tests: false
+holds_help: false
 lint_kinds:
 - py
 - md
 module_name: equa_cfd_viewer
 needs_database: false
+needs_storage: false
 release_wheels: []
 renovate_web_deps: true
 repo_kind: service
