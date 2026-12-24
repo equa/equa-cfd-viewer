@@ -24,6 +24,8 @@ permissions:
   # tested_before reads the pull request's check runs.
   checks: read
 
+# Each Linux job sets CMAKE_BUILD_PARALLEL_LEVEL itself: the cap is for the
+# Linux runner host's memory, not Windows (self-hosted-ci-runners D14).
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -41,12 +43,14 @@ jobs:
   checks:
     name: Checks
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON_LINUX || '"ubuntu-latest"') }}
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{ vars.CI_BUILD_PARALLEL_LINUX }}
     timeout-minutes: 10
     outputs:
       has_release: ${{ steps.version.outputs.has_release }}
       semver: ${{ steps.version.outputs.semver }}
     container:
-      image: ghcr.io/equa/equa-base-ci:v1.0.0-beta.11
+      image: ghcr.io/equa/equa-base-ci:v1.0.0-beta.17
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GHCR_TOKEN }}
@@ -64,7 +68,7 @@ jobs:
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@v8.3.2
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Install Node dependencies
         run: npm ci
@@ -131,7 +135,11 @@ jobs:
     needs: checks
     if: needs.checks.outputs.has_release == 'true'
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON_LINUX || '"ubuntu-latest"') }}
-    timeout-minutes: 15
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{ vars.CI_BUILD_PARALLEL_LINUX }}
+    # 15 for the image steps, 9 for the SBOM installs, then per SBOM image the
+    # collect, upload and attach (9) and with web/ its npm ci (5).
+    timeout-minutes: 33
     permissions:
       contents: read
       packages: write
@@ -141,11 +149,32 @@ jobs:
         with:
           persist-credentials: false
 
+      # BuildKit runs in a container of its own and reads neither the Docker
+      # client's nor the daemon's proxy settings, so its own fetches (base
+      # images, COPY --from, ADD of a URL, the gha cache) would leave a
+      # self-hosted runner directly (equa-ci runner-egress-allowlist, D5). It
+      # gets the runner's proxy; on a GitHub-hosted runner there is none. No
+      # no_proxy: buildx splits a driver option at its commas, and BuildKit
+      # fetches nothing local.
+      - name: Read the runner's proxy
+        id: proxy
+        run: |
+          {
+            echo 'driver_opts<<EOF'
+            if [ -n "${https_proxy:-}" ]; then
+              echo "env.http_proxy=${http_proxy:-$https_proxy}"
+              echo "env.https_proxy=${https_proxy}"
+            fi
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: ${{ steps.proxy.outputs.driver_opts }}
 
       # GITHUB_TOKEN, not GHCR_TOKEN: this job declares packages: write and the
-      # package belongs to the same org, so the job's own token is scoped
+      # package belongs to the same GitHub organization, so the job's own token is scoped
       # correctly. GHCR_TOKEN is provisioned read-only for packages and would
       # fail the push with a bare "unauthorized".
       - name: Log in to GHCR
@@ -154,6 +183,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
 
       # The branch names the channel: only main and beta release, so only they
       # reach this job.
@@ -166,6 +196,7 @@ jobs:
           {
             echo "tags=${IMAGE}:${SEMVER},${IMAGE}:${GITHUB_REF_NAME}"
             echo "version_tag=${IMAGE}:${SEMVER}"
+            echo "image=${IMAGE}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Build and push
@@ -234,6 +265,7 @@ jobs:
             echo "Pull with \`docker pull ${VERSION_TAG}\`."
           } >> "$GITHUB_STEP_SUMMARY"
 
+<<<<<<< before updating
   # A frozen cfd-viewer.exe for Windows users, built and smoke-tested on every
   # push, Renovate branches included: a VTK or PyInstaller update can break the
   # frozen build without any Linux check noticing. Release waits for it, so no
@@ -324,6 +356,82 @@ jobs:
           name: windows-bundle
           path: dist-win/
           retention-days: 14
+=======
+      # Every SBOM step follows the last Report and only annotates on failure
+      # (sbom-image T14): none may delay or change the tag, the check or the
+      # digest, and nothing outside them reads their outputs.
+      - name: Install uv
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v10.4.2
+
+      # A failed install reaches the collector as "trivy not found" and follows
+      # its report-only rule. The job holds the registry login and the feed
+      # token, so the release archive is checked by SHA-256, as oras is.
+      - name: Install Trivy
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          set -eu
+          archive=trivy_0.74.0_Linux-64bit.tar.gz
+          curl -sfL -o "$RUNNER_TEMP/$archive" \
+            "https://github.com/aquasecurity/trivy/releases/download/v0.74.0/$archive"
+          echo "2ae6fe3ee734b7fdf11335663e18c75ea12dccc76062f09f164a3b0f8be4371a  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy/bin"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/trivy/bin" trivy
+          echo "$RUNNER_TEMP/trivy/bin" >> "$GITHUB_PATH"
+          echo "TRIVY_CACHE_DIR=$RUNNER_TEMP/trivy/cache" >> "$GITHUB_ENV"
+
+      - name: Install oras
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          set -eu
+          archive=oras_1.4.0_linux_amd64.tar.gz
+          curl -sfLO "https://github.com/oras-project/oras/releases/download/v1.4.0/$archive"
+          echo "d8e1dce2fd8ce996f1d901845b688eb0cf505a6082897606f053825bb47935d1  $archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/oras/bin"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/oras/bin" oras
+          echo "$RUNNER_TEMP/oras/bin" >> "$GITHUB_PATH"
+
+
+      # Report-only: a collector error prints sbom: <message> and exits 0, so
+      # the release goes on without the SBOM (sbom-image T14).
+      - name: Collect the SBOM of the image
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          UV_INDEX_EQUA_DEV_USERNAME: __token__
+          UV_INDEX_EQUA_DEV_PASSWORD: ${{ secrets.AZURE_DEVOPS_TOKEN }}
+          IMAGE: ${{ steps.tags.outputs.image }}@${{ steps.push.outputs.digest }}
+          SEMVER: ${{ needs.checks.outputs.semver }}
+        run: uv run --frozen --only-dev doit sbom -- --image "$IMAGE" --version "$SEMVER"
+
+      - name: Upload the SBOM of the image
+        if: hashFiles(format('.artifacts/sbom/equa-cfd-viewer-{0}.cdx.json', needs.checks.outputs.semver)) != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom-equa-cfd-viewer
+          retention-days: 1
+          path: |
+            .artifacts/sbom/equa-cfd-viewer-${{ needs.checks.outputs.semver }}.cdx.json
+            .artifacts/sbom/equa-cfd-viewer-${{ needs.checks.outputs.semver }}.findings.json
+
+      # A failed attach only annotates; a re-run attaches a second referrer.
+      - name: Attach the SBOM to the image
+        if: hashFiles(format('.artifacts/sbom/equa-cfd-viewer-{0}.cdx.json', needs.checks.outputs.semver)) != ''
+        continue-on-error: true
+        timeout-minutes: 2
+        working-directory: .artifacts/sbom
+        env:
+          IMAGE: ${{ steps.tags.outputs.image }}@${{ steps.push.outputs.digest }}
+          FILE: equa-cfd-viewer-${{ needs.checks.outputs.semver }}.cdx.json
+        run: |
+          oras attach --artifact-type application/vnd.cyclonedx+json "$IMAGE" \
+            "$FILE:application/vnd.cyclonedx+json"
+>>>>>>> after updating
 
   # Last, so the tag and the GitHub release only exist once an image that works
   # is in the registry, and a Windows bundle that works is ready to attach. Plain runner: this job needs node and git, not the
@@ -333,6 +441,8 @@ jobs:
     needs: [checks, image, windows]
     if: needs.checks.outputs.has_release == 'true'
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON_LINUX || '"ubuntu-latest"') }}
+    env:
+      CMAKE_BUILD_PARALLEL_LEVEL: ${{ vars.CI_BUILD_PARALLEL_LINUX }}
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -362,7 +472,7 @@ jobs:
       # This job runs on the plain runner (no CI image), whose Node may be older
       # than semantic-release needs.
       - name: Install Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 24
 
