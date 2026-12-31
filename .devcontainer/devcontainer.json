@@ -1,20 +1,25 @@
 {
   "name": "equa-cfd-viewer",
-  "image": "ghcr.io/equa/equa-base-dev:v1.0.0-beta.11",
+  "image": "ghcr.io/equa/equa-base-dev:v1.0.0-beta.17",
   "remoteUser": "vscode",
   "containerUser": "vscode",
+  // A missing bind source stops the container.
+  "initializeCommand": ["bash", "-c", "mkdir -p ~/.claude"],
   "mounts": [
-    "source=${localWorkspaceFolder}/..,target=/workspaces/repos,type=bind"
+    "source=${localWorkspaceFolder}/..,target=/workspaces/repos,type=bind",
+    "source=${localEnv:HOME}/.claude,target=/home/vscode/.claude,type=bind"
   ],
+  // Moves Claude's state file from ~/.claude.json into the bind.
+  "containerEnv": {
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+  },
   "remoteEnv": {
     "EQUA_REPOS_ROOT": "/workspaces/repos"
   },
-  // The first three previews' links (equa-simulation `doit preview`, sites from
-  // 8100): VS Code does not always notice a server a session starts by itself.
-  "forwardPorts": [8100, 8101, 8102],
-  "portsAttributes": {
-    "8100-8102": { "label": "Preview", "onAutoForward": "silent" }
-  },
+  // The feed credentials from equa-ci's .env, read by each new shell; a
+  // missing file is skipped, where --env-file would stop the container.
+  // compose.yaml's env_file carries them when the repo has a database.
+  "postCreateCommand": "echo '[ -f /workspaces/repos/equa-ci/.env ] && { set -a; . /workspaces/repos/equa-ci/.env; set +a; }' >> ~/.bashrc",
   "customizations": {
     "vscode": {
       "extensions": [
