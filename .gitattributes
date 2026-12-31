@@ -1,7 +1,14 @@
 # Let git auto-detect text vs binary; store text files with LF in the repo.
-# Do NOT add eol=lf — that forces LF on Windows checkout and may break
-# native Windows toolchains.
+# Do NOT add a global eol=lf — that forces LF on Windows checkout and may
+# break native Windows toolchains.
 * text=auto
 # Explicitly mark known binaries (never converted)
 *.a binary
 *.exp binary
+
+# Lisp: LF on every platform. ASDF compiles with plain :utf-8, which keeps a
+# CR in string literals, so a "~" at a CRLF line end breaks FORMAT on Windows
+# SBCL. Explicit text: text=auto treats a file with a lone CR as binary.
+*.lsp text eol=lf
+*.lisp text eol=lf
+*.asd text eol=lf
